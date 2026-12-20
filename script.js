@@ -1,7 +1,7 @@
 document.addEventListener('DOMContentLoaded', () => {
   // 0. Graceful fallback if external image host is offline/blocked in restricted webviews
   const createFallbackSvg = (label, c1 = '#003049', c2 = '#669bbc') => {
-    const safeLabel = (label || 'BEYOND LONDON CAMP').replace(/[<>&"']/g, '');
+    const safeLabel = (label || 'BEYOND LONDON FAMILY CAMP').replace(/[<>&"']/g, '');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
       <defs>
         <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <circle cx="980" cy="180" r="110" fill="rgba(243,236,216,0.16)"/>
       <path d="M0 620 Q 300 490 620 590 T 1200 540 L 1200 800 L 0 800 Z" fill="rgba(0,48,73,0.45)"/>
       <path d="M0 680 Q 420 570 820 660 T 1200 630 L 1200 800 L 0 800 Z" fill="rgba(0,48,73,0.75)"/>
-      <text x="60" y="110" fill="rgba(255,255,255,0.45)" font-family="sans-serif" font-weight="700" font-size="26" letter-spacing="4">BEYOND LONDON CAMP</text>
+      <text x="60" y="110" fill="rgba(255,255,255,0.45)" font-family="sans-serif" font-weight="700" font-size="26" letter-spacing="4">BEYOND LONDON FAMILY CAMP</text>
       <text x="60" y="160" fill="rgba(255,255,255,0.85)" font-family="sans-serif" font-weight="700" font-size="34">${safeLabel}</text>
     </svg>`;
     return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
@@ -57,6 +57,36 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // 0c. Hide sticky booking bar on Hero (first screen), show after scrolling past it
+  const heroSection = document.getElementById('hero');
+  const stickyBook = document.getElementById('stickyBook');
+
+  if (heroSection && stickyBook) {
+    const toggleStickyBar = (show) => {
+      stickyBook.classList.toggle('is-visible', show);
+      stickyBook.setAttribute('aria-hidden', String(!show));
+    };
+
+    if ('IntersectionObserver' in window) {
+      const heroObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            toggleStickyBar(!entry.isIntersecting);
+          });
+        },
+        { threshold: 0.12 }
+      );
+      heroObserver.observe(heroSection);
+    } else {
+      const onScroll = () => {
+        const heroBottom = heroSection.getBoundingClientRect().bottom;
+        toggleStickyBar(heroBottom <= 80);
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      onScroll();
+    }
+  }
+
   // 1. "A FIRST LOOK AT THE PROGRAMME" Slider Mechanics (myrecreate.com style)
   const daysSlider = document.getElementById('daysSlider');
   const prevBtn = document.getElementById('day-prev');
@@ -90,13 +120,16 @@ document.addEventListener('DOMContentLoaded', () => {
     updateButtons();
   }
 
-  // 2. Booking Modal (<dialog>)
+  // 2. Booking Modal (<dialog>) with FormSubmit email delivery to contact@olgamanmar.com
   const bookingDialog = document.getElementById('bookingDialog');
   const openBookingButtons = document.querySelectorAll('[data-open-booking]');
   const closeDialogBtn = document.getElementById('closeDialogBtn');
   const doneDialogBtn = document.getElementById('doneDialogBtn');
   const bookingForm = document.getElementById('bookingForm');
   const bookingSuccess = document.getElementById('bookingSuccess');
+  const bookingError = document.getElementById('bookingError');
+  const bookingSubmitBtn = document.getElementById('bookingSubmitBtn');
+  const formSubject = document.getElementById('formSubject');
   const dialogTitle = document.getElementById('dialogTitle');
 
   openBookingButtons.forEach((btn) => {
@@ -106,11 +139,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
       bookingForm.hidden = false;
       bookingSuccess.hidden = true;
+      if (bookingError) bookingError.hidden = true;
 
       if (btn.dataset.bookingMode === 'question') {
         dialogTitle.textContent = 'Написати нам або поставити запитання';
+        if (formSubject) {
+          formSubject.value = 'Запитання — BEYOND LONDON FAMILY CAMP';
+        }
       } else {
-        dialogTitle.textContent = 'Забронювати участь у BEYOND LONDON CAMP';
+        dialogTitle.textContent = 'Забронювати участь у BEYOND LONDON FAMILY CAMP';
+        if (formSubject) {
+          formSubject.value = 'Нова заявка на бронювання — BEYOND LONDON FAMILY CAMP';
+        }
       }
 
       bookingDialog.showModal();
@@ -137,11 +177,49 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (bookingForm) {
-    bookingForm.addEventListener('submit', (e) => {
+    bookingForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      bookingForm.hidden = true;
-      bookingSuccess.hidden = false;
-      bookingForm.reset();
+      if (bookingError) bookingError.hidden = true;
+
+      const originalBtnText = bookingSubmitBtn ? bookingSubmitBtn.textContent : 'Надіслати заявку';
+      if (bookingSubmitBtn) {
+        bookingSubmitBtn.disabled = true;
+        bookingSubmitBtn.textContent = 'Надсилаємо...';
+      }
+
+      const formData = new FormData(bookingForm);
+      const payload = {};
+      formData.forEach((value, key) => {
+        payload[key] = value;
+      });
+
+      try {
+        const response = await fetch('https://formsubmit.co/ajax/contact@olgamanmar.com', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+
+        bookingForm.hidden = true;
+        bookingSuccess.hidden = false;
+        bookingForm.reset();
+      } catch (err) {
+        if (bookingError) {
+          bookingError.hidden = false;
+        }
+      } finally {
+        if (bookingSubmitBtn) {
+          bookingSubmitBtn.disabled = false;
+          bookingSubmitBtn.textContent = originalBtnText;
+        }
+      }
     });
   }
 });
