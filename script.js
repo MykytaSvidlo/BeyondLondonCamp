@@ -187,29 +187,36 @@ document.addEventListener('DOMContentLoaded', () => {
         bookingSubmitBtn.textContent = 'Надсилаємо...';
       }
 
-      const formData = new FormData(bookingForm);
-      const payload = {};
-      formData.forEach((value, key) => {
-        payload[key] = value;
-      });
+      // Use URLSearchParams (simple CORS request — avoids slow OPTIONS preflight)
+      const params = new URLSearchParams(new FormData(bookingForm));
 
-      try {
-        const response = await fetch('https://formsubmit.co/ajax/contact@olgamanmar.com', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify(payload),
-        });
-
+      const requestPromise = fetch('https://formsubmit.co/ajax/contact@olgamanmar.com', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+        },
+        body: params,
+        keepalive: true,
+      }).then((response) => {
         if (!response.ok) {
           throw new Error(`HTTP ${response.status}`);
         }
+        return 'sent';
+      });
 
+      // Don't block the user for 10+ seconds while FormSubmit processes SMTP;
+      // keepalive: true finishes delivery in the background even if the modal closes.
+      const fastTrackPromise = new Promise((resolve) => {
+        setTimeout(() => resolve('background'), 1200);
+      });
+
+      try {
+        await Promise.race([requestPromise, fastTrackPromise]);
         bookingForm.hidden = true;
         bookingSuccess.hidden = false;
         bookingForm.reset();
+        // Prevent unhandled rejection if background request errors later
+        requestPromise.catch(() => {});
       } catch (err) {
         if (bookingError) {
           bookingError.hidden = false;
